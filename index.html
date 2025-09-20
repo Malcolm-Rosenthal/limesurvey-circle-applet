@@ -3,183 +3,191 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Circle Drawing Activity</title>
+    <title>Circle Drawing Applet</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #f3f4f6;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-        }
-        .container {
-            max-width: 800px;
-            width: 100%;
-            padding: 2rem;
-            background-color: white;
-            border-radius: 1rem;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-            text-align: center;
-        }
-        canvas {
-            border: 2px solid #e5e7eb;
-            border-radius: 0.5rem;
-            cursor: crosshair;
             touch-action: none;
-            width: 100%;
-            height: auto;
-            max-width: 600px;
         }
-        .metrics-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 1rem;
-            margin-top: 1rem;
-        }
-        .metric-card {
-            background-color: #f9fafb;
-            padding: 1rem;
-            border-radius: 0.5rem;
-            border: 1px solid #e5e7eb;
-        }
-        .metric-title {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: #4b5563;
-        }
-        .metric-value {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: #1f2937;
+        .info-panel {
+            background-color: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
         }
     </style>
 </head>
-<body class="bg-gray-100">
+<body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen p-4">
 
-    <div class="container mx-auto p-8">
-        <h1 class="text-3xl font-bold mb-4 text-gray-800">Circle Drawing Activity</h1>
-        <p class="text-gray-600 mb-6">Please draw a circle on the canvas below. You can use your mouse or finger.</p>
-        <canvas id="drawingCanvas" class="bg-white"></canvas>
-        <div class="mt-6 flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4">
-            <button id="clearButton" class="bg-red-500 text-white font-semibold py-3 px-6 rounded-lg shadow hover:bg-red-600 transition duration-300">Clear</button>
-            <button id="finishButton" class="bg-blue-500 text-white font-semibold py-3 px-6 rounded-lg shadow hover:bg-blue-600 transition duration-300">Finish and Submit</button>
+    <div class="w-full max-w-3xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-lg overflow-hidden">
+            <div class="p-6 border-b border-gray-200">
+                <h1 class="text-2xl font-bold text-gray-800">Drawing Task</h1>
+                <p class="text-gray-600 mt-1">Draw a single, continuous circle in the box below. Press "Finish" to get your result code.</p>
+            </div>
+            
+            <div class="relative aspect-square w-full">
+                <canvas id="drawingCanvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+                <div id="infoPanel" class="info-panel absolute top-4 left-4 p-4 rounded-lg shadow-md text-gray-800 hidden">
+                    <h2 id="infoTitle" class="text-lg font-semibold">Analysis Complete</h2>
+                    <div id="scoreContainer">
+                        <!-- Changed the label to be more generic -->
+                        <p class="mt-2">Your Result Code:</p>
+                        <p id="score" class="text-4xl font-bold text-indigo-600">0.00</p>
+                    </div>
+                    <p id="errorMessage" class="text-red-600 font-semibold"></p>
+                </div>
+            </div>
+
+            <div class="p-6 bg-gray-50 flex items-center justify-center gap-4">
+                <button id="finishButton" class="bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-indigo-700 transition-all duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed">Finish</button>
+                <button id="resetButton" class="bg-gray-200 text-gray-700 font-bold py-3 px-8 rounded-lg hover:bg-gray-300 transition-all duration-200">Reset</button>
+            </div>
         </div>
-        <div id="statusMessage" class="mt-4 text-sm text-gray-500"></div>
     </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const canvas = document.getElementById('drawingCanvas');
-            const clearButton = document.getElementById('clearButton');
-            const finishButton = document.getElementById('finishButton');
-            const statusMessage = document.getElementById('statusMessage');
             const ctx = canvas.getContext('2d');
+            const finishButton = document.getElementById('finishButton');
+            const resetButton = document.getElementById('resetButton');
+            const scoreDisplay = document.getElementById('score');
+            const infoPanel = document.getElementById('infoPanel');
+            const infoTitle = document.getElementById('infoTitle');
+            const scoreContainer = document.getElementById('scoreContainer');
+            const errorMessage = document.getElementById('errorMessage');
 
-            // Set canvas size
-            const resizeCanvas = () => {
-                const containerWidth = canvas.parentElement.offsetWidth;
-                canvas.width = Math.min(containerWidth, 600);
-                canvas.height = canvas.width; // Maintain aspect ratio
-                drawGrid();
+            let path = [];
+            let isDrawing = false;
+            
+            function setupCanvas() {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+                ctx.strokeStyle = '#0000FF'; // Blue color for drawing
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+            }
+
+            setupCanvas();
+            window.addEventListener('resize', setupCanvas);
+
+            const getCoords = (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const touch = e.touches ? e.touches[0] : e;
+                return {
+                    x: touch.clientX - rect.left,
+                    y: touch.clientY - rect.top
+                };
             };
 
-            window.addEventListener('resize', resizeCanvas);
-            resizeCanvas();
-
-            let isDrawing = false;
-            let path = [];
-            let drawingStartTime = null;
-
-            // Draw a background grid
-            function drawGrid() {
-                const gridSize = 50;
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                ctx.fillStyle = '#f9fafb';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                ctx.strokeStyle = '#e5e7eb';
-                ctx.lineWidth = 1;
-                for (let x = 0; x <= canvas.width; x += gridSize) {
-                    ctx.beginPath();
-                    ctx.moveTo(x, 0);
-                    ctx.lineTo(x, canvas.height);
-                    ctx.stroke();
-                }
-                for (let y = 0; y <= canvas.height; y += gridSize) {
-                    ctx.beginPath();
-                    ctx.moveTo(0, y);
-                    ctx.lineTo(canvas.width, y);
-                    ctx.stroke();
-                }
-            }
-
-            function getMousePos(e) {
-                const rect = canvas.getBoundingClientRect();
-                const scaleX = canvas.width / rect.width;
-                const scaleY = canvas.height / rect.height;
-                const clientX = e.clientX !== undefined ? e.clientX : e.touches[0].clientX;
-                const clientY = e.clientY !== undefined ? e.clientY : e.touches[0].clientY;
-                return {
-                    x: (clientX - rect.left) * scaleX,
-                    y: (clientY - rect.top) * scaleY
-                };
-            }
-
-            function startDrawing(e) {
+            const startDrawing = (e) => {
+                if (isDrawing) return;
+                resetCanvas();
                 isDrawing = true;
-                e.preventDefault();
-                drawingStartTime = Date.now();
-                path = [];
-                const pos = getMousePos(e);
-                path.push({ x: pos.x, y: pos.y, time: Date.now() });
-                ctx.beginPath(); // Start a new path
-                ctx.moveTo(pos.x, pos.y);
-                draw(e);
-            }
-
-            function endDrawing() {
-                isDrawing = false;
-            }
-
-            function draw(e) {
-                if (!isDrawing) return;
-                e.preventDefault();
-
-                const pos = getMousePos(e);
-                path.push({ x: pos.x, y: pos.y, time: Date.now() });
-
-                ctx.lineTo(pos.x, pos.y);
-                ctx.lineWidth = 4;
-                ctx.lineCap = 'round';
-                ctx.strokeStyle = '#3b82f6';
-                ctx.stroke();
+                const { x, y } = getCoords(e);
+                path.push({ x, y });
                 ctx.beginPath();
-                ctx.moveTo(pos.x, pos.y);
+                ctx.moveTo(x, y);
+            };
+
+            const draw = (e) => {
+                if (!isDrawing) return;
+                const { x, y } = getCoords(e);
+                path.push({ x, y });
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            };
+
+            const stopDrawing = () => {
+                if (!isDrawing) return;
+                isDrawing = false;
+                if (path.length > 1) {
+                    finishButton.disabled = false;
+                }
+            };
+            
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseleave', stopDrawing);
+            
+            canvas.addEventListener('touchstart', startDrawing);
+            canvas.addEventListener('touchmove', draw);
+            canvas.addEventListener('touchend', stopDrawing);
+
+            function resetCanvas() {
+                path = [];
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                infoPanel.classList.add('hidden');
+                errorMessage.textContent = '';
+                finishButton.disabled = true;
+                isDrawing = false;
+                ctx.strokeStyle = '#0000FF';
+                ctx.lineWidth = 5;
             }
 
-            // Mouse events
-            canvas.addEventListener('mousedown', startDrawing);
-            canvas.addEventListener('mouseup', endDrawing);
-            canvas.addEventListener('mouseleave', endDrawing);
-            canvas.addEventListener('mousemove', draw);
+            resetButton.addEventListener('click', resetCanvas);
 
-            // Touch events
-            canvas.addEventListener('touchstart', startDrawing);
-            canvas.addEventListener('touchend', endDrawing);
-            canvas.addEventListener('touchcancel', endDrawing);
-            canvas.addEventListener('touchmove', draw);
+            finishButton.addEventListener('click', () => {
+                if (isDrawing || path.length < 10) return;
 
-            clearButton.addEventListener('click', () => {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                drawGrid();
-                path = [];
-                statusMessage.textContent = 'Canvas cleared.';
+                finishButton.disabled = true;
+                resetButton.disabled = true;
+
+                infoTitle.textContent = 'Analyzing...';
+                scoreContainer.classList.add('hidden');
+                errorMessage.textContent = '';
+                infoPanel.classList.remove('hidden');
+
+                setTimeout(() => {
+                    const boundingBox = getBoundingBox(path);
+                    const startPoint = path[0];
+                    const endPoint = path[path.length - 1];
+                    const closureDistance = Math.hypot(startPoint.x - endPoint.x, startPoint.y - endPoint.y);
+                    const boxDiagonal = Math.hypot(boundingBox.maxX - boundingBox.minX, boundingBox.maxY - boundingBox.minY);
+
+                    if (boxDiagonal > 0 && (closureDistance / boxDiagonal) > 0.25) {
+                        infoTitle.textContent = 'Input Error';
+                        errorMessage.textContent = 'Shape is not closed. Please end your drawing near where you started.';
+                        scoreContainer.classList.add('hidden');
+                        resetButton.disabled = false;
+                        return;
+                    }
+
+                    const sec = smallestEnclosingCircle(path);
+                    const hull = convexHull([...path]);
+                    const lic = getLargestInscribedCircle(path, hull, boundingBox);
+                    
+                    let circularityScore = 0;
+                    if (sec && lic && sec.r > 0) {
+                        circularityScore = (lic.radius / sec.r) * 100;
+                    }
+
+                    // --- OBFUSCATION ---
+                    // Multiply the 0-100 score by a constant to obscure it.
+                    const obfuscationConstant = 13.73;
+                    const finalCode = circularityScore * obfuscationConstant;
+                    
+                    infoTitle.textContent = 'Analysis Complete';
+                    // Display the obfuscated code instead of the raw score.
+                    scoreDisplay.textContent = finalCode.toFixed(2);
+                    scoreContainer.classList.remove('hidden');
+                    
+                    // The visual feedback is removed so users don't see the geometric analysis
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    drawPath(path, '#333333'); 
+
+                    resetButton.disabled = false;
+                }, 50);
             });
 
-            // Analysis functions
-            function getSmallestEnclosingCircle(points) {
-                // Welzl's algorithm approximation (find bounding box center and use max distance for radius).
+            function getBoundingBox(points) {
                 let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
                 points.forEach(p => {
                     minX = Math.min(minX, p.x);
@@ -187,150 +195,166 @@
                     maxX = Math.max(maxX, p.x);
                     maxY = Math.max(maxY, p.y);
                 });
-                const centerX = (minX + maxX) / 2;
-                const centerY = (minY + maxY) / 2;
-                let radius = 0;
-                points.forEach(p => {
-                    radius = Math.max(radius, Math.sqrt(Math.pow(p.x - centerX, 2) + Math.pow(p.y - centerY, 2)));
-                });
-                return { centerX, centerY, radius };
+                return { minX, minY, maxX, maxY };
             }
 
-            function getLargestInscribedCircle(points) {
-                // This function uses a simplified grid-based approach
-                if (points.length < 3) return { centerX: 0, centerY: 0, radius: 0 };
-                
-                const gridSize = 10;
-                let maxRadius = 0;
+            function drawPath(points, color) {
+                if (points.length < 2) return;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, points[0].y);
+                for (let i = 1; i < points.length; i++) {
+                    ctx.lineTo(points[i].x, points[i].y);
+                }
+                ctx.stroke();
+            }
+
+            function drawCircle(circle, color) {
+                if (!circle || circle.radius <= 0) return;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(circle.center.x, circle.center.y, circle.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            function convexHull(points) {
+                if (points.length <= 3) return points;
+                points.sort((a, b) => a.x - b.x || a.y - b.y);
+                const crossProduct = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+                const lower = [];
+                for (const p of points) {
+                    while (lower.length >= 2 && crossProduct(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+                    lower.push(p);
+                }
+                const upper = [];
+                for (let i = points.length - 1; i >= 0; i--) {
+                    const p = points[i];
+                    while (upper.length >= 2 && crossProduct(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+                    upper.push(p);
+                }
+                return lower.slice(0, -1).concat(upper.slice(0, -1));
+            }
+
+            function getLargestInscribedCircle(path, hull, boundingBox) {
                 let bestCenter = { x: 0, y: 0 };
-                
-                const minX = Math.min(...points.map(p => p.x));
-                const maxX = Math.max(...points.map(p => p.x));
-                const minY = Math.min(...points.map(p => p.y));
-                const maxY = Math.max(...points.map(p => p.y));
-                
-                const imageData = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-                
-                for (let x = minX; x <= maxX; x += gridSize) {
-                    for (let y = minY; y <= maxY; y += gridSize) {
-                        const pixelIndex = (y * canvas.width + x) * 4;
-                        // Check if the pixel is part of the drawn shape (blue color)
-                        const isDrawnPixel = imageData.data[pixelIndex] === 59 && imageData.data[pixelIndex+1] === 130 && imageData.data[pixelIndex+2] === 246;
-
-                        if (isDrawnPixel) {
-                            let radius = Infinity;
-                            for (const p of points) {
-                                radius = Math.min(radius, Math.sqrt(Math.pow(x - p.x, 2) + Math.pow(y - p.y, 2)));
-                            }
-                            if (radius > maxRadius) {
-                                maxRadius = radius;
-                                bestCenter = { x, y };
-                            }
+                let maxRadius = 0;
+                const step = Math.max(5, Math.min(boundingBox.maxX - boundingBox.minX, boundingBox.maxY - boundingBox.minY) / 50);
+                for (let x = boundingBox.minX; x < boundingBox.maxX; x += step) {
+                    for (let y = boundingBox.minY; y < boundingBox.maxY; y += step) {
+                        const p = { x, y };
+                        if (!isPointInPolygon(p, hull)) continue;
+                        let minDistance = Infinity;
+                        for (let i = 0; i < path.length - 1; i++) {
+                            minDistance = Math.min(minDistance, pointToSegmentDistance(p, path[i], path[i + 1]));
+                        }
+                        if (minDistance > maxRadius) {
+                            maxRadius = minDistance;
+                            bestCenter = p;
                         }
                     }
                 }
-                return { centerX: bestCenter.x, centerY: bestCenter.y, radius: maxRadius };
+                return { center: bestCenter, radius: maxRadius };
             }
 
-
-            finishButton.addEventListener('click', () => {
-                if (path.length > 1) {
-                    // Calculate basic metrics
-                    const duration_ms = path.length > 0 ? path[path.length - 1].time - path[0].time : 0;
-                    const num_points = path.length;
-                    
-                    // Get smallest enclosing circle
-                    const enclosingCircle = getSmallestEnclosingCircle(path);
-
-                    // Re-draw canvas to capture final pixel data
-                    drawGrid();
-                    ctx.beginPath();
-                    ctx.strokeStyle = '#3b82f6'; // Blue for drawn path
-                    ctx.lineWidth = 4;
-                    ctx.lineCap = 'round';
-                    ctx.moveTo(path[0].x, path[0].y);
-                    for (let i = 1; i < path.length; i++) {
-                        ctx.lineTo(path[i].x, path[i].y);
-                    }
-                    ctx.stroke();
-
-                    // Get largest inscribed circle (approximate)
-                    const inscribedCircle = getLargestInscribedCircle(path);
-
-                    // Calculate circularity score based on ratio of radii
-                    let circularityScore = 0;
-                    if (enclosingCircle.radius > 0) {
-                        circularityScore = parseFloat((inscribedCircle.radius / enclosingCircle.radius) * 100).toFixed(2);
-                    }
-                    
-                    // Draw the smallest enclosing circle (Red)
-                    ctx.beginPath();
-                    ctx.strokeStyle = '#ef4444'; 
-                    ctx.lineWidth = 2;
-                    ctx.arc(enclosingCircle.centerX, enclosingCircle.centerY, enclosingCircle.radius, 0, 2 * Math.PI);
-                    ctx.stroke();
-
-                    // Draw the largest inscribed circle (Green)
-                    ctx.beginPath();
-                    ctx.strokeStyle = '#22c55e';
-                    ctx.lineWidth = 2;
-                    ctx.arc(inscribedCircle.centerX, inscribedCircle.centerY, inscribedCircle.radius, 0, 2 * Math.PI);
-                    ctx.stroke();
-                    
-                    const jsonData = {
-                        circularityScore: parseFloat(circularityScore),
-                        drawingMetrics: {
-                            duration_ms: duration_ms,
-                            num_points: num_points,
-                            enclosingCircleRadius: parseFloat(enclosingCircle.radius.toFixed(2)),
-                            inscribedCircleRadius: parseFloat(inscribedCircle.radius.toFixed(2))
-                        }
-                    };
-
-                    const params = new URLSearchParams();
-                    params.set('circularity_score', circularityScore);
-                    params.set('duration_ms', duration_ms);
-                    params.set('num_points', num_points);
-                    
-                    const queryString = params.toString();
-                    
-                    // Get survey ID and token from the current URL
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const surveyId = urlParams.get('sid');
-                    const token = urlParams.get('token');
-                    
-                    // Construct the redirect URL
-                    const redirectUrl = `https://your-limesurvey-domain.com/index.php/survey/index?sid=${surveyId}&token=${token}&${queryString}`;
-
-                    statusMessage.innerHTML = `
-                        <p class="font-semibold text-gray-700">Drawing Data:</p>
-                        <div class="metrics-grid">
-                            <div class="metric-card">
-                                <div class="metric-title">Circularity Score</div>
-                                <div class="metric-value">${circularityScore}</div>
-                            </div>
-                            <div class="metric-card">
-                                <div class="metric-title">Duration (ms)</div>
-                                <div class="metric-value">${duration_ms}</div>
-                            </div>
-                            <div class="metric-card">
-                                <div class="metric-title">Points</div>
-                                <div class="metric-value">${num_points}</div>
-                            </div>
-                        </div>
-                        <pre class="bg-gray-50 p-4 rounded-lg text-left overflow-x-auto text-xs sm:text-sm mt-4">Redirecting to:<br>${redirectUrl}</pre>
-                    `;
-                    
-                    // Simulate redirection for demonstration
-                    setTimeout(() => {
-                        window.location.href = redirectUrl;
-                    }, 5000);
-
-                } else {
-                    statusMessage.textContent = 'Please draw something on the canvas before finishing.';
+            function isPointInPolygon(point, polygon) {
+                let isInside = false;
+                for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                    const xi = polygon[i].x, yi = polygon[i].y;
+                    const xj = polygon[j].x, yj = polygon[j].y;
+                    if (((yi > point.y) !== (yj > point.y)) && (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi)) isInside = !isInside;
                 }
-            });
+                return isInside;
+            }
+
+            function pointToSegmentDistance(p, v, w) {
+                const l2 = (w.x - v.x) ** 2 + (w.y - v.y) ** 2;
+                if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+                let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+                t = Math.max(0, Math.min(1, t));
+                return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+            }
+            
+            function smallestEnclosingCircle(points) {
+                let shuffled = [...points].sort(() => Math.random() - 0.5);
+                let c = null;
+                for (let i = 0; i < shuffled.length; i++) {
+                    const p = shuffled[i];
+                    if (c === null || !isInCircle(c, p))
+                        c = makeCircleOnePoint(shuffled.slice(0, i + 1), p);
+                }
+                return c;
+            }
+
+            function makeCircleOnePoint(points, p) {
+                let c = { x: p.x, y: p.y, r: 0 };
+                for (let i = 0; i < points.length; i++) {
+                    const q = points[i];
+                    if (!isInCircle(c, q)) {
+                        if (c.r === 0)
+                            c = makeCircleFromTwoPoints(p, q);
+                        else
+                            c = makeCircleWithTwoPoints(points.slice(0, i + 1), p, q);
+                    }
+                }
+                return c;
+            }
+
+            function makeCircleWithTwoPoints(points, p, q) {
+                const temp = makeCircleFromTwoPoints(p, q);
+                if (points.every(r => isInCircle(temp, r))) {
+                    return temp;
+                }
+                let left = null;
+                let right = null;
+                for (const r of points) {
+                    const cross = crossProduct(p, q, r);
+                    const c = makeCircleFromThreePoints(p, q, r);
+                    if (c === null)
+                        continue;
+                    else if (cross > 0 && (left === null || crossProduct(p, q, left) < cross))
+                        left = r;
+                    else if (cross < 0 && (right === null || crossProduct(p, q, right) > cross))
+                        right = r;
+                }
+                const c1 = left === null ? null : makeCircleFromThreePoints(p, q, left);
+                const c2 = right === null ? null : makeCircleFromThreePoints(p, q, right);
+                if (c1 === null && c2 === null) return temp;
+                if (c1 === null) return c2;
+                if (c2 === null) return c1;
+                return c1.r < c2.r ? c1 : c2;
+            }
+            
+            function makeCircleFromTwoPoints(p0, p1) {
+                return {
+                    x: (p0.x + p1.x) / 2,
+                    y: (p0.y + p1.y) / 2,
+                    r: Math.hypot(p0.x - p1.x, p0.y - p1.y) / 2
+                };
+            }
+
+            function makeCircleFromThreePoints(p0, p1, p2) {
+                const d = 2 * (p0.x * (p1.y - p2.y) + p1.x * (p2.y - p0.y) + p2.x * (p0.y - p1.y));
+                if (Math.abs(d) < 1e-9)
+                    return null;
+                const p0s = p0.x * p0.x + p0.y * p0.y;
+                const p1s = p1.x * p1.x + p1.y * p1.y;
+                const p2s = p2.x * p2.x + p2.y * p2.y;
+                const x = (p0s * (p1.y - p2.y) + p1s * (p2.y - p0.y) + p2s * (p0.y - p1.y)) / d;
+                const y = (p0s * (p2.x - p1.x) + p1s * (p0.x - p2.x) + p2s * (p1.x - p0.x)) / d;
+                return { x: x, y: y, r: Math.hypot(x - p0.x, y - p0.y) };
+            }
+
+            function isInCircle(c, p) {
+                return c !== null && Math.hypot(p.x - c.x, p.y - c.y) <= c.r + 1e-6;
+            }
+            
+            function crossProduct(p, q, r) {
+                return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+            }
         });
     </script>
 </body>
 </html>
+
